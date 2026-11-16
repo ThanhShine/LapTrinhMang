@@ -58,7 +58,7 @@ class MockDataInterceptor @Inject constructor() : Interceptor {
             val buffer = okio.Buffer()
             request.body?.writeTo(buffer)
             buffer.readUtf8()
-        }.getOrDefault("")
+        }.getOrDefault("").lowercase()
 
         val isFixedAccount = bodyString.contains("admin@dau.edu.vn") ||
                 bodyString.contains("quanly@dau.edu.vn") ||
