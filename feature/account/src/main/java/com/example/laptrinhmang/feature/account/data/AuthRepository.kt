@@ -7,6 +7,7 @@ import com.example.laptrinhmang.core.model.User
 import com.example.laptrinhmang.core.network.TokenManager
 import com.google.gson.Gson
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import retrofit2.Response
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -94,11 +95,9 @@ class AuthRepositoryImpl @Inject constructor(
         return handleApiCall {
             val response = authApi.changePassword(ChangePasswordRequest(oldPassword, newPassword))
             if (response.isSuccessful) {
-                // When password change succeeds, update cached user mustChangePassword to false
-                tokenManager.userFlow.collect { current ->
-                    if (current != null && current.mustChangePassword) {
-                        tokenManager.saveUser(current.copy(mustChangePassword = false))
-                    }
+                val current = tokenManager.userFlow.firstOrNull()
+                if (current != null && current.mustChangePassword) {
+                    tokenManager.saveUser(current.copy(mustChangePassword = false))
                 }
             }
             response
@@ -127,7 +126,7 @@ class AuthRepositoryImpl @Inject constructor(
                 NetworkResult.Error(apiError)
             }
         } catch (e: Exception) {
-            NetworkResult.Error(ApiError(500, message = e.localizedMessage ?: "Lỗi kết nối mạng"))
+            NetworkResult.Error(ApiError(500, message = "Không kết nối được máy chủ, vui lòng thử lại"))
         }
     }
 }
