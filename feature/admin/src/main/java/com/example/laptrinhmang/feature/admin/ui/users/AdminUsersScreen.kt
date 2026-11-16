@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -238,18 +239,29 @@ private fun AddUserDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Role Dropdown
+                // Role Dropdown with Overlay Box for Reliable Click Capture
                 Box(modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = roleOptions.find { it.first == selectedRoleCode }?.second ?: "Sinh viên",
                         onValueChange = {},
-                        readOnly = true,
+                        enabled = false,
                         label = { Text("Vai trò") },
                         trailingIcon = {
-                            Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null)
+                            IconButton(onClick = { roleDropdownExpanded = true }) {
+                                Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = "Chọn vai trò")
+                            }
                         },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            disabledTextColor = MaterialTheme.colorScheme.onSurface,
+                            disabledBorderColor = MaterialTheme.colorScheme.outline,
+                            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .matchParentSize()
                             .clickable { roleDropdownExpanded = true }
                     )
                     DropdownMenu(
