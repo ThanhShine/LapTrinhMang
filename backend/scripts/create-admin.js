@@ -22,6 +22,25 @@ function isValidPassword(password) {
   return hasLetter && hasDigitOrSpecial;
 }
 
+async function ensureUserColumns(connection) {
+  try {
+    const [cols] = await connection.query('SHOW COLUMNS FROM users');
+    const colNames = cols.map(c => c.Field);
+
+    if (!colNames.includes('must_change_password')) {
+      await connection.query('ALTER TABLE users ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 1');
+    }
+    if (!colNames.includes('failed_login_count')) {
+      await connection.query('ALTER TABLE users ADD COLUMN failed_login_count INT NOT NULL DEFAULT 0');
+    }
+    if (!colNames.includes('locked_until')) {
+      await connection.query('ALTER TABLE users ADD COLUMN locked_until DATETIME NULL');
+    }
+  } catch (err) {
+    console.error('Warning auto-creating columns:', err.message);
+  }
+}
+
 async function createAdmin() {
   console.log('=== DAU RMS Admin Account Setup ===');
 
@@ -52,6 +71,8 @@ async function createAdmin() {
   let connection;
   try {
     connection = await getConnection();
+    await ensureUserColumns(connection);
+
     const passwordHash = await bcrypt.hash(password, 10);
     const username = email.split('@')[0];
 

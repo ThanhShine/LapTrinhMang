@@ -1,11 +1,6 @@
 -- Mandatory Additions Migration for DAU RMS
 
--- 1. Alter users table
-ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password TINYINT(1) NOT NULL DEFAULT 1;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_count INT NOT NULL DEFAULT 0;
-ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until DATETIME NULL;
-
--- 2. Revoked Tokens Table
+-- 1. Revoked Tokens Table
 CREATE TABLE IF NOT EXISTS revoked_tokens (
   id INT AUTO_INCREMENT PRIMARY KEY,
   jti VARCHAR(64) UNIQUE NOT NULL,
@@ -13,7 +8,7 @@ CREATE TABLE IF NOT EXISTS revoked_tokens (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 3. Device Tokens Table (FCM)
+-- 2. Device Tokens Table (FCM)
 CREATE TABLE IF NOT EXISTS device_tokens (
   id INT AUTO_INCREMENT PRIMARY KEY,
   user_id INT NOT NULL,
@@ -22,7 +17,7 @@ CREATE TABLE IF NOT EXISTS device_tokens (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 4. Notification Outbox Table
+-- 3. Notification Outbox Table
 CREATE TABLE IF NOT EXISTS notification_outbox (
   id INT AUTO_INCREMENT PRIMARY KEY,
   notification_id INT NULL,
@@ -35,7 +30,7 @@ CREATE TABLE IF NOT EXISTS notification_outbox (
   FOREIGN KEY (notification_id) REFERENCES notifications(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- 5. App Settings Table
+-- 4. App Settings Table
 CREATE TABLE IF NOT EXISTS app_settings (
   setting_key VARCHAR(50) PRIMARY KEY,
   setting_value VARCHAR(255) NOT NULL,
