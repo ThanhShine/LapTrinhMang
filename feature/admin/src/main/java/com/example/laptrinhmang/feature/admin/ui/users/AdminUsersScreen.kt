@@ -1,6 +1,8 @@
 package com.example.laptrinhmang.feature.admin.ui.users
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -22,6 +25,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +50,7 @@ import com.example.laptrinhmang.core.model.UserStatus
 import com.example.laptrinhmang.core.ui.components.DauEmptyState
 import com.example.laptrinhmang.core.ui.components.DauErrorState
 import com.example.laptrinhmang.core.ui.components.DauLoadingState
+import com.example.laptrinhmang.core.ui.utils.VietnameseLabels
 import com.example.laptrinhmang.feature.admin.data.ImportCsvResult
 
 @Composable
@@ -86,7 +92,7 @@ fun AdminUsersScreen(
             OutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = onSearchChanged,
-                label = { Text("Tìm kiếm theo email/tên") },
+                label = { Text("Tìm kiếm theo email hoặc họ tên") },
                 leadingIcon = { Icon(imageVector = Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
@@ -122,13 +128,13 @@ fun AdminUsersScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(text = user.fullName, style = MaterialTheme.typography.titleMedium)
                                         Text(
-                                            text = "${user.email} | ${user.role.displayName}",
+                                            text = "${user.email} | ${VietnameseLabels.getRoleLabel(user.role)}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         if (user.mustChangePassword) {
                                             Text(
-                                                text = "Cần đổi mật khẩu lần đầu",
+                                                text = "Yêu cầu đổi mật khẩu lần đầu",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.error
                                             )
@@ -146,7 +152,7 @@ fun AdminUsersScreen(
                                         IconButton(onClick = { onResetPassword(user) }) {
                                             Icon(
                                                 imageVector = Icons.Default.LockReset,
-                                                contentDescription = "Reset password"
+                                                contentDescription = "Đặt lại mật khẩu"
                                             )
                                         }
                                     }
@@ -174,7 +180,7 @@ fun AdminUsersScreen(
     uiState.createdTempPassword?.let { tempPass ->
         TempPasswordDialog(
             title = "Tài khoản đã tạo thành công",
-            message = "Mật khẩu tạm được khởi tạo cho người dùng mới. Vui lòng sao chép và cung cấp cho người dùng. Mật khẩu này chỉ hiển thị đúng MỘT lần:",
+            message = "Mật khẩu tạm đã được tạo cho người dùng mới. Vui lòng sao chép và cung cấp cho người dùng. Mật khẩu này chỉ hiển thị đúng MỘT lần:",
             tempPassword = tempPass,
             onDismiss = onDismissTempPassword
         )
@@ -197,18 +203,71 @@ private fun AddUserDialog(
 ) {
     var fullName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
-    var role by remember { mutableStateOf("STUDENT") }
+    var selectedRoleCode by remember { mutableStateOf("STUDENT") }
+    var roleDropdownExpanded by remember { mutableStateOf(false) }
+
+    val roleOptions = listOf(
+        "STUDENT" to "Sinh viên",
+        "LECTURER" to "Giảng viên",
+        "ROOM_MANAGER" to "Quản lý phòng",
+        "TRAINING_OFFICER" to "Cán bộ Phòng Đào tạo",
+        "DEAN" to "Trưởng khoa",
+        "APPROVER" to "Người phê duyệt",
+        "TECHNICIAN" to "Kỹ thuật viên",
+        "EXAM_OFFICE" to "Phòng khảo thí",
+        "ADMIN" to "Quản trị hệ thống"
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Thêm tài khoản mới (Cấp mật khẩu tạm)") },
         text = {
             Column {
-                OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text("Họ và tên") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = fullName,
+                    onValueChange = { fullName = it },
+                    label = { Text("Họ và tên") },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email trường (@dau.edu.vn)") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("Email trường (@dau.edu.vn)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(value = role, onValueChange = { role = it }, label = { Text("Vai trò (STUDENT/LECTURER/ROOM_MANAGER/ADMIN)") }, modifier = Modifier.fillMaxWidth())
+
+                // Role Dropdown
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = roleOptions.find { it.first == selectedRoleCode }?.second ?: "Sinh viên",
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Vai trò") },
+                        trailingIcon = {
+                            Icon(imageVector = Icons.Default.ArrowDropDown, contentDescription = null)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { roleDropdownExpanded = true }
+                    )
+                    DropdownMenu(
+                        expanded = roleDropdownExpanded,
+                        onDismissRequest = { roleDropdownExpanded = false }
+                    ) {
+                        roleOptions.forEach { (code, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                onClick = {
+                                    selectedRoleCode = code
+                                    roleDropdownExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "* Hệ thống sẽ tự động sinh mật khẩu tạm ngẫu nhiên và bắt buộc người dùng đổi mật khẩu khi đăng nhập lần đầu.",
@@ -219,7 +278,7 @@ private fun AddUserDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(email, fullName, role, 10L) },
+                onClick = { onSave(email, fullName, selectedRoleCode, 10L) },
                 enabled = email.isNotBlank() && fullName.isNotBlank()
             ) {
                 Text("Tạo tài khoản")
@@ -247,26 +306,26 @@ private fun ImportCsvDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Nhập tài khoản từ file CSV") },
+        title = { Text("Nhập danh sách tài khoản từ file CSV") },
         text = {
             Column {
                 if (result == null) {
                     Text(
-                        text = "Định dạng file CSV (Dòng đầu tiên là tiêu đề):\nemail,full_name,role,department_id",
+                        text = "Cấu trúc CSV (Dòng đầu là tiêu đề):\nemail,full_name,role,department_id",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
                         value = csvText,
                         onValueChange = { csvText = it },
-                        label = { Text("Nội dung CSV") },
+                        label = { Text("Nội dung dữ liệu CSV") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(180.dp)
                     )
                 } else {
                     Text(
-                        text = "Kết quả nhập CSV (${result.successCount}/${result.totalRows} thành công):",
+                        text = "Kết quả nhập CSV (${result.successCount}/${result.totalRows} dòng thành công):",
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
