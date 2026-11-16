@@ -13,14 +13,14 @@ async function login(email, password) {
     const cleanEmail = (email || '').trim().toLowerCase();
     const cleanPassword = (password || '').trim();
 
-    // 1. Fetch user by email (case-insensitive)
+    // 1. Fetch user by email OR username (case-insensitive)
     const [users] = await conn.query(
       `SELECT u.*, r.role_name, d.name as department_name
        FROM users u
        JOIN roles r ON u.role_id = r.id
        LEFT JOIN departments d ON u.department_id = d.id
-       WHERE LOWER(u.email) = LOWER(?)`,
-      [cleanEmail]
+       WHERE LOWER(u.email) = LOWER(?) OR LOWER(u.username) = LOWER(?)`,
+      [cleanEmail, cleanEmail]
     );
 
     if (users.length === 0) {
