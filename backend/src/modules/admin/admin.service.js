@@ -109,10 +109,16 @@ async function createUser(actorUser, { email, fullName, roleId, departmentId, us
 
   const conn = await getConnection();
   try {
+    let validDeptId = null;
     if (departmentId) {
       const [depts] = await conn.query('SELECT id FROM departments WHERE id = ?', [departmentId]);
-      if (depts.length === 0) {
-        throw new BadRequestError(`Mã khoa/đơn vị #${departmentId} không tồn tại`, null, 'INVALID_DEPARTMENT');
+      if (depts.length > 0) {
+        validDeptId = departmentId;
+      } else {
+        const [firstDept] = await conn.query('SELECT id FROM departments ORDER BY id ASC LIMIT 1');
+        if (firstDept.length > 0) {
+          validDeptId = firstDept[0].id;
+        }
       }
     }
 
@@ -128,7 +134,7 @@ async function createUser(actorUser, { email, fullName, roleId, departmentId, us
     const [result] = await conn.query(
       `INSERT INTO users (username, full_name, email, password_hash, role_id, department_id, status, must_change_password)
        VALUES (?, ?, ?, ?, ?, ?, 'active', 1)`,
-      [finalUsername, fullName, email, passwordHash, targetRole, departmentId || null]
+      [finalUsername, fullName, email, passwordHash, targetRole, validDeptId]
     );
 
     return {

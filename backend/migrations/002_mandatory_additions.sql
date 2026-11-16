@@ -48,6 +48,14 @@ INSERT INTO app_settings (setting_key, setting_value, description) VALUES
 ('MAX_BOOKING_HOURS', '4', 'Thời lượng tối đa cho một lần đặt phòng (giờ)')
 ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value);
 
+-- Insert default departments
+INSERT INTO departments (id, name, parent_id, status) VALUES
+(1, 'Trường ĐH Kiến trúc Đà Nẵng', NULL, 'ACTIVE'),
+(2, 'Phòng Cơ sở vật chất', 1, 'ACTIVE'),
+(3, 'Phòng Đào tạo', 1, 'ACTIVE'),
+(10, 'Khoa Công nghệ thông tin', 1, 'ACTIVE')
+ON DUPLICATE KEY UPDATE name=VALUES(name);
+
 -- Insert 9 standard roles
 INSERT INTO roles (id, role_name, description) VALUES
 ('admin', 'Quản trị hệ thống', 'Quản trị viên có toàn quyền trên hệ thống'),

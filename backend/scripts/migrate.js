@@ -24,6 +24,25 @@ async function ensureUserColumns(connection) {
   }
 }
 
+async function ensureDefaultDepartments(connection) {
+  try {
+    const [depts] = await connection.query('SELECT COUNT(*) as count FROM departments');
+    if (depts[0].count === 0) {
+      console.log('Seeding initial default departments...');
+      await connection.query(`
+        INSERT INTO departments (id, name, parent_id, status) VALUES
+        (1, 'Trường ĐH Kiến trúc Đà Nẵng', NULL, 'ACTIVE'),
+        (2, 'Phòng Cơ sở vật chất', 1, 'ACTIVE'),
+        (3, 'Phòng Đào tạo', 1, 'ACTIVE'),
+        (10, 'Khoa Công nghệ thông tin', 1, 'ACTIVE')
+        ON DUPLICATE KEY UPDATE name=VALUES(name)
+      `);
+    }
+  } catch (err) {
+    console.error('Warning seeding default departments:', err.message);
+  }
+}
+
 async function runMigrations() {
   console.log('--- DAU RMS Database Migration ---');
   let connection;
@@ -48,7 +67,6 @@ async function runMigrations() {
         try {
           await connection.query(statement);
         } catch (stmtErr) {
-          // Ignore duplicate column errors or duplicate key errors gracefully
           if (stmtErr.code !== 'ER_DUP_FIELDNAME' && stmtErr.code !== 'ER_DUP_KEYNAME') {
             throw stmtErr;
           }
@@ -57,8 +75,9 @@ async function runMigrations() {
       console.log(`Successfully applied: ${file}`);
     }
 
-    // Ensure user table columns are present
+    // Ensure user table columns & default departments are present
     await ensureUserColumns(connection);
+    await ensureDefaultDepartments(connection);
 
     console.log('--- All Migrations Completed Successfully! ---');
   } catch (error) {
