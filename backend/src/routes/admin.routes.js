@@ -94,6 +94,16 @@ router.post('/admin/users/:id/reset-password', apiWriteLimiter, async (req, res,
   }
 });
 
+// Roles Management
+router.get('/admin/roles', async (req, res, next) => {
+  try {
+    const result = await adminService.getRoles();
+    res.status(200).json({ status: 200, data: result });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // Category Management: Departments
 router.get('/admin/departments', async (req, res, next) => {
   try {

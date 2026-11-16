@@ -3,10 +3,21 @@ const crypto = require('crypto');
 const { getConnection } = require('../../config/db');
 const { BadRequestError, NotFoundError, ConflictError, ForbiddenError } = require('../../utils/errors');
 
+const ROLE_DISPLAY_NAMES_VI = {
+  admin: 'Quản trị hệ thống',
+  room_manager: 'Quản lý phòng',
+  training_officer: 'Cán bộ Phòng Đào tạo',
+  lecturer: 'Giảng viên',
+  student: 'Sinh viên',
+  dean: 'Trưởng khoa',
+  approver: 'Người phê duyệt',
+  technician: 'Kỹ thuật viên',
+  exam_office: 'Phòng khảo thí'
+};
+
 function generateRandomPassword(length = 10) {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*';
   let password = '';
-  // Ensure at least one uppercase, one lowercase, one digit, one special
   password += 'A';
   password += 'a';
   password += '1';
@@ -87,17 +98,28 @@ async function getUsers({ page = 1, limit = 20, search, role, departmentId, stat
 }
 
 async function createUser(actorUser, { email, fullName, roleId, departmentId, username }) {
-  // Only Admin can create users or assign Admin role
-  if (roleId.toLowerCase() === 'admin' && actorUser.role_id !== 'admin') {
+  const targetRole = (roleId || 'student').toLowerCase();
+  if (!ROLE_DISPLAY_NAMES_VI[targetRole]) {
+    throw new BadRequestError(`Mã vai trò '${roleId}' không hợp lệ trên hệ thống`, null, 'INVALID_ROLE');
+  }
+
+  if (targetRole === 'admin' && actorUser.role_id !== 'admin') {
     throw new ForbiddenError('Chỉ Quản trị viên hệ thống mới có quyền cấp vai trò Admin');
   }
 
   const conn = await getConnection();
   try {
+    if (departmentId) {
+      const [depts] = await conn.query('SELECT id FROM departments WHERE id = ?', [departmentId]);
+      if (depts.length === 0) {
+        throw new BadRequestError(`Mã khoa/đơn vị #${departmentId} không tồn tại`, null, 'INVALID_DEPARTMENT');
+      }
+    }
+
     const finalUsername = username || email.split('@')[0];
     const [existing] = await conn.query('SELECT id FROM users WHERE email = ? OR username = ?', [email, finalUsername]);
     if (existing.length > 0) {
-      throw new ConflictError('Email hoặc Username đã tồn tại trên hệ thống');
+      throw new ConflictError('Email hoặc tên đăng nhập đã được sử dụng trên hệ thống', 'EMAIL_ALREADY_EXISTS');
     }
 
     const tempPassword = generateRandomPassword(12);
@@ -106,14 +128,14 @@ async function createUser(actorUser, { email, fullName, roleId, departmentId, us
     const [result] = await conn.query(
       `INSERT INTO users (username, full_name, email, password_hash, role_id, department_id, status, must_change_password)
        VALUES (?, ?, ?, ?, ?, ?, 'active', 1)`,
-      [finalUsername, fullName, email, passwordHash, roleId.toLowerCase(), departmentId || null]
+      [finalUsername, fullName, email, passwordHash, targetRole, departmentId || null]
     );
 
     return {
       user_id: result.insertId,
       email,
       full_name: fullName,
-      role: roleId.toUpperCase(),
+      role: targetRole.toUpperCase(),
       temporary_password: tempPassword
     };
   } finally {
@@ -124,12 +146,14 @@ async function createUser(actorUser, { email, fullName, roleId, departmentId, us
 async function updateUser(actorUser, targetUserId, { fullName, roleId, departmentId }) {
   const conn = await getConnection();
   try {
-    // Check if target user is self
-    if (parseInt(actorUser.id, 10) === parseInt(targetUserId, 10) && roleId && roleId.toLowerCase() !== actorUser.role_id) {
-      throw new ForbiddenError('Bạn không được tự thay đổi vai trò của chính mình');
+    if (roleId && !ROLE_DISPLAY_NAMES_VI[roleId.toLowerCase()]) {
+      throw new BadRequestError(`Mã vai trò '${roleId}' không hợp lệ trên hệ thống`, null, 'INVALID_ROLE');
     }
 
-    // Check if demoting last admin
+    if (parseInt(actorUser.id, 10) === parseInt(targetUserId, 10) && roleId && roleId.toLowerCase() !== actorUser.role_id) {
+      throw new ForbiddenError('Bạn không thể tự thay đổi vai trò của chính mình');
+    }
+
     if (roleId && roleId.toLowerCase() !== 'admin') {
       const [adminCount] = await conn.query("SELECT COUNT(*) as count FROM users WHERE role_id = 'admin' AND status = 'active'");
       const [targetUser] = await conn.query("SELECT role_id FROM users WHERE id = ?", [targetUserId]);
@@ -159,7 +183,7 @@ async function updateUser(actorUser, targetUserId, { fullName, roleId, departmen
       await conn.query(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`, params);
     }
 
-    return { message: 'Cập nhật tài khoản thành công' };
+    return { message: 'Cập nhật thông tin tài khoản thành công' };
   } finally {
     conn.release();
   }
@@ -219,7 +243,7 @@ async function resetUserPassword(targetUserId) {
 
 async function importUsersCsv(actorUser, csvContent) {
   if (!csvContent || typeof csvContent !== 'string') {
-    throw new BadRequestError('Nội dung CSV không hợp lệ');
+    throw new BadRequestError('Nội dung file CSV không hợp lệ');
   }
 
   const lines = csvContent.split(/\r?\n/).map(l => l.trim()).filter(l => l.length > 0);
@@ -231,14 +255,13 @@ async function importUsersCsv(actorUser, csvContent) {
   let successCount = 0;
   let failureCount = 0;
 
-  // Header line check: email,full_name,role,department_id
   for (let i = 1; i < lines.length; i++) {
     const lineNum = i;
     const parts = lines[i].split(',').map(p => p.trim());
     const [email, fullName, role, deptIdStr] = parts;
 
     if (!email || !fullName || !role) {
-      results.push({ line: lineNum, email: email || '', status: 'FAILED', error_message: 'Thiếu thông tin bắt buộc' });
+      results.push({ line: lineNum, email: email || '', status: 'FAILED', error_message: 'Thiếu thông tin bắt buộc (email, họ tên, vai trò)' });
       failureCount++;
       continue;
     }
@@ -276,7 +299,38 @@ async function importUsersCsv(actorUser, csvContent) {
   };
 }
 
-// Categories Management (Departments, Buildings, Floors, RoomTypes, Equipment)
+async function getRoles() {
+  const conn = await getConnection();
+  try {
+    const [roles] = await conn.query('SELECT * FROM roles ORDER BY id ASC');
+    const [rpRows] = await conn.query(
+      `SELECT rp.role_id, p.code
+       FROM role_permissions rp
+       JOIN permissions p ON rp.permission_id = p.id`
+    );
+
+    const permsMap = {};
+    rpRows.forEach(row => {
+      if (!permsMap[row.role_id]) permsMap[row.role_id] = [];
+      permsMap[row.role_id].push(row.code);
+    });
+
+    return roles.map(r => {
+      const roleIdLower = r.id.toLowerCase();
+      return {
+        id: r.id.toUpperCase(),
+        name: r.role_name,
+        display_name_vi: ROLE_DISPLAY_NAMES_VI[roleIdLower] || r.role_name,
+        description: r.description,
+        permissions: permsMap[r.id] || []
+      };
+    });
+  } finally {
+    conn.release();
+  }
+}
+
+// Categories Management
 async function getDepartments() {
   const conn = await getConnection();
   try {
@@ -329,7 +383,7 @@ async function deleteDepartment(id) {
   try {
     const [users] = await conn.query('SELECT COUNT(*) as count FROM users WHERE department_id = ?', [id]);
     if (users[0].count > 0) {
-      throw new ConflictError(`Không thể xóa đơn vị vì còn ${users[0].count} người dùng liên quan. Khuyên chuyển trạng thái sang INACTIVE.`);
+      throw new ConflictError(`Không thể xóa đơn vị vì đang có ${users[0].count} người dùng trực thuộc. Khuyên nên đổi trạng thái sang INACTIVE.`);
     }
 
     const [children] = await conn.query('SELECT COUNT(*) as count FROM departments WHERE parent_id = ?', [id]);
@@ -352,6 +406,7 @@ module.exports = {
   unlockUser,
   resetUserPassword,
   importUsersCsv,
+  getRoles,
   getDepartments,
   createDepartment,
   updateDepartment,
