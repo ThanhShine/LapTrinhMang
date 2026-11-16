@@ -173,7 +173,6 @@ fun DauRmsApp(
             composable("force_change_password") {
                 ForceChangePasswordScreen(
                     onPasswordChangedSuccess = {
-                        profileViewModel.loadProfile()
                         val startRoute = when (currentUser?.role) {
                             com.example.laptrinhmang.core.model.Role.ADMIN -> "admin"
                             com.example.laptrinhmang.core.model.Role.ROOM_MANAGER -> "checkin"
@@ -185,15 +184,14 @@ fun DauRmsApp(
                     },
                     onSubmitChangePassword = { oldPass, newPass, onDone ->
                         scope.launch {
-                            profileViewModel.onOldPasswordChanged(oldPass)
-                            profileViewModel.onNewPasswordChanged(newPass)
-                            profileViewModel.onConfirmNewPasswordChanged(newPass)
-                            profileViewModel.submitChangePassword()
-                            kotlinx.coroutines.delay(500)
-                            if (profileViewModel.uiState.value.errorMessage == null) {
-                                onDone(true, null)
-                            } else {
-                                onDone(false, profileViewModel.uiState.value.errorMessage)
+                            when (val result = profileViewModel.forceChangePassword(oldPass, newPass)) {
+                                is com.example.laptrinhmang.core.model.NetworkResult.Success -> {
+                                    onDone(true, null)
+                                }
+                                is com.example.laptrinhmang.core.model.NetworkResult.Error -> {
+                                    onDone(false, result.apiError.message)
+                                }
+                                else -> {}
                             }
                         }
                     }

@@ -152,12 +152,32 @@ class ProfileViewModel @Inject constructor(
                             successMessage = "Đổi mật khẩu thành công!"
                         )
                     }
+                    loadProfile()
                 }
                 is NetworkResult.Error -> {
                     _uiState.update { it.copy(isLoading = false, errorMessage = result.apiError.message) }
                 }
                 is NetworkResult.Loading -> {}
             }
+        }
+    }
+
+    suspend fun forceChangePassword(oldPass: String, newPass: String): NetworkResult<User> {
+        return when (val result = authRepository.changePassword(oldPass, newPass)) {
+            is NetworkResult.Success -> {
+                val profileResult = authRepository.getProfile()
+                if (profileResult is NetworkResult.Success) {
+                    _uiState.update { it.copy(user = profileResult.data, errorMessage = null) }
+                    NetworkResult.Success(profileResult.data)
+                } else {
+                    NetworkResult.Error(com.example.laptrinhmang.core.model.ApiError(500, message = "Lỗi tải hồ sơ sau khi đổi mật khẩu"))
+                }
+            }
+            is NetworkResult.Error -> {
+                _uiState.update { it.copy(errorMessage = result.apiError.message) }
+                result
+            }
+            is NetworkResult.Loading -> result
         }
     }
 
