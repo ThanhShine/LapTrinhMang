@@ -15,17 +15,9 @@ const ROLE_DISPLAY_NAMES_VI = {
   exam_office: 'Phòng khảo thí'
 };
 
-function generateRandomPassword(length = 10) {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*';
-  let password = '';
-  password += 'A';
-  password += 'a';
-  password += '1';
-  password += '!';
-  for (let i = 4; i < length; i++) {
-    password += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return password.split('').sort(() => 0.5 - Math.random()).join('');
+function generateRandomPassword() {
+  // Mật khẩu tạm mặc định cho mọi tài khoản mới tạo hoặc reset
+  return '123456az';
 }
 
 // User Management
@@ -128,7 +120,7 @@ async function createUser(actorUser, { email, fullName, roleId, departmentId, us
       throw new ConflictError('Email hoặc tên đăng nhập đã được sử dụng trên hệ thống', 'EMAIL_ALREADY_EXISTS');
     }
 
-    const tempPassword = generateRandomPassword(12);
+    const tempPassword = generateRandomPassword();
     const passwordHash = await bcrypt.hash(tempPassword, 10);
 
     const [result] = await conn.query(
@@ -230,7 +222,7 @@ async function unlockUser(targetUserId) {
 async function resetUserPassword(targetUserId) {
   const conn = await getConnection();
   try {
-    const tempPassword = generateRandomPassword(12);
+    const tempPassword = generateRandomPassword();
     const passwordHash = await bcrypt.hash(tempPassword, 10);
 
     await conn.query(

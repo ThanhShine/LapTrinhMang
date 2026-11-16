@@ -126,7 +126,7 @@ class MockDataInterceptor @Inject constructor() : Interceptor {
           "message": "Tạo tài khoản thành công",
           "data": {
             "user_id": 99,
-            "temporary_password": "TempRandomPass88"
+            "temporary_password": "123456az"
           }
         }
         """.trimIndent()
@@ -138,7 +138,7 @@ class MockDataInterceptor @Inject constructor() : Interceptor {
           "status": 200,
           "message": "Đặt lại mật khẩu thành công",
           "data": {
-            "temporary_password": "NewResetPass777"
+            "temporary_password": "123456az"
           }
         }
         """.trimIndent()
@@ -158,13 +158,13 @@ class MockDataInterceptor @Inject constructor() : Interceptor {
                 "line": 1,
                 "email": "sv.2051220091@dau.edu.vn",
                 "status": "SUCCESS",
-                "temporary_password": "PassRandom123"
+                "temporary_password": "123456az"
               },
               {
                 "line": 2,
                 "email": "gv.tranvan@dau.edu.vn",
                 "status": "SUCCESS",
-                "temporary_password": "PassRandom456"
+                "temporary_password": "123456az"
               }
             ]
           }
