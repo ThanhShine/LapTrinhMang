@@ -10,14 +10,17 @@ const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
 async function login(email, password) {
   const conn = await getConnection();
   try {
-    // 1. Fetch user by email
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const cleanPassword = (password || '').trim();
+
+    // 1. Fetch user by email (case-insensitive)
     const [users] = await conn.query(
       `SELECT u.*, r.role_name, d.name as department_name
        FROM users u
        JOIN roles r ON u.role_id = r.id
        LEFT JOIN departments d ON u.department_id = d.id
-       WHERE u.email = ?`,
-      [email]
+       WHERE LOWER(u.email) = LOWER(?)`,
+      [cleanEmail]
     );
 
     if (users.length === 0) {
@@ -46,7 +49,7 @@ async function login(email, password) {
     }
 
     // 3. Verify password
-    const isPasswordValid = await bcrypt.compare(password, user.password_hash);
+    const isPasswordValid = await bcrypt.compare(cleanPassword, user.password_hash);
     if (!isPasswordValid) {
       const newFailedCount = user.failed_login_count + 1;
       if (newFailedCount >= 5) {
