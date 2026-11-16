@@ -28,7 +28,18 @@ class ErrorInterceptor @Inject constructor(
                 sessionManager.emitEvent(SessionEvent.Unauthorized)
             }
             403 -> {
-                sessionManager.emitEvent(SessionEvent.Forbidden("Bạn không có quyền thực hiện thao tác này"))
+                val responseBodyString = runCatching {
+                    val source = response.body?.source()
+                    source?.request(Long.MAX_VALUE)
+                    val buffer = source?.buffer
+                    buffer?.clone()?.readUtf8() ?: ""
+                }.getOrDefault("")
+
+                if (responseBodyString.contains("PASSWORD_CHANGE_REQUIRED")) {
+                    sessionManager.emitEvent(SessionEvent.PasswordChangeRequired)
+                } else {
+                    sessionManager.emitEvent(SessionEvent.Forbidden("Bạn không có quyền thực hiện thao tác này"))
+                }
             }
             409 -> {
                 sessionManager.emitEvent(SessionEvent.Conflict("Trùng lịch hoặc dữ liệu đã thay đổi, vui lòng tải lại"))

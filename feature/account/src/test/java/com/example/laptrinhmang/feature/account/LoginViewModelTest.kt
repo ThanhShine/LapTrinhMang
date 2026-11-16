@@ -1,5 +1,6 @@
 package com.example.laptrinhmang.feature.account
 
+import com.example.laptrinhmang.core.model.ApiError
 import com.example.laptrinhmang.core.model.NetworkResult
 import com.example.laptrinhmang.core.model.Role
 import com.example.laptrinhmang.core.model.User
@@ -15,8 +16,10 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -58,7 +61,7 @@ class LoginViewModelTest {
     }
 
     @Test
-    fun login_success_updates_state_with_user() = runTest {
+    fun login_success_without_must_change_password_flag() = runTest {
         viewModel.onEmailChanged("admin@dau.edu.vn")
         viewModel.onPasswordChanged("Password123@")
         viewModel.login()
@@ -69,6 +72,33 @@ class LoginViewModelTest {
         assertNotNull(viewModel.uiState.value.loggedInUser)
         assertEquals("admin@dau.edu.vn", viewModel.uiState.value.loggedInUser?.email)
         assertEquals(Role.ADMIN, viewModel.uiState.value.loggedInUser?.role)
+        assertFalse(viewModel.uiState.value.loggedInUser!!.mustChangePassword)
+    }
+
+    @Test
+    fun login_success_with_must_change_password_flag_true() = runTest {
+        viewModel.onEmailChanged("newuser@dau.edu.vn")
+        viewModel.onPasswordChanged("TempPass123@")
+        viewModel.login()
+
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.errorMessage)
+        assertNotNull(viewModel.uiState.value.loggedInUser)
+        assertEquals("newuser@dau.edu.vn", viewModel.uiState.value.loggedInUser?.email)
+        assertTrue(viewModel.uiState.value.loggedInUser!!.mustChangePassword)
+    }
+
+    @Test
+    fun login_fails_with_403_forbidden_error() = runTest {
+        viewModel.onEmailChanged("locked@dau.edu.vn")
+        viewModel.onPasswordChanged("Password123@")
+        viewModel.login()
+
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertNotNull(viewModel.uiState.value.errorMessage)
+        assertEquals("Tài khoản bị khóa hoặc cần đổi mật khẩu", viewModel.uiState.value.errorMessage)
     }
 
     @Test
@@ -83,12 +113,18 @@ private class FakeAuthRepository : AuthRepository {
     override val currentUserFlow: Flow<User?> = flowOf(null)
 
     override suspend fun login(email: String, password: String): NetworkResult<User> {
+        if (email.contains("locked")) {
+            return NetworkResult.Error(ApiError(403, "PASSWORD_CHANGE_REQUIRED", "Tài khoản bị khóa hoặc cần đổi mật khẩu"))
+        }
+
+        val mustChangePass = email.contains("newuser")
         val user = User(
             id = 1,
             username = "user123",
             fullName = "Fake User",
             email = email,
-            role = if (email.contains("admin")) Role.ADMIN else Role.STUDENT
+            role = if (email.contains("admin")) Role.ADMIN else Role.STUDENT,
+            mustChangePassword = mustChangePass
         )
         return NetworkResult.Success(user)
     }

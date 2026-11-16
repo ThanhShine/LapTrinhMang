@@ -25,7 +25,7 @@ class MockDataInterceptor @Inject constructor() : Interceptor {
             path.contains("/auth/forgot-password") -> getMockSuccessMessage("Vui lòng liên hệ Quản trị viên để được cấp lại mật khẩu.")
             path.endsWith("/account/profile") && method == "GET" -> getMockProfileResponse()
             path.endsWith("/account/profile") && method == "PUT" -> getMockSuccessMessage("Cập nhật hồ sơ thành công.")
-            path.endsWith("/account/change-password") && method == "PUT" -> getMockSuccessMessage("Đổi mật khẩu thành công.")
+            path.endsWith("/account/change-password") || path.endsWith("/me/password") -> getMockSuccessMessage("Đổi mật khẩu thành công.")
             path.endsWith("/notifications") && method == "GET" -> getMockNotificationsResponse()
             path.contains("/notifications/") && path.endsWith("/read") -> getMockSuccessMessage("Đã đánh dấu là đã đọc.")
             path.endsWith("/notifications/read-all") -> getMockSuccessMessage("Đã đánh dấu đọc tất cả.")
@@ -60,7 +60,12 @@ class MockDataInterceptor @Inject constructor() : Interceptor {
             buffer.readUtf8()
         }.getOrDefault("")
 
-        val mustChangePass = bodyString.contains("newuser")
+        val isFixedAccount = bodyString.contains("admin@dau.edu.vn") ||
+                bodyString.contains("quanly@dau.edu.vn") ||
+                bodyString.contains("giangvien@dau.edu.vn") ||
+                bodyString.contains("sv.2051220001@dau.edu.vn")
+
+        val mustChangePass = !isFixedAccount || bodyString.contains("newuser")
 
         val (email, role, permissions, fullName) = when {
             bodyString.contains("admin") -> Quadruple(
@@ -79,9 +84,9 @@ class MockDataInterceptor @Inject constructor() : Interceptor {
                 "Trần Thị Giáo (Giảng Viên)"
             )
             else -> Quadruple(
-                "sv.2051220001@dau.edu.vn", "STUDENT",
+                "sv.2051220099@dau.edu.vn", "STUDENT",
                 listOf("ROOM_VIEW", "BOOKING_CREATE", "BOOKING_EDIT_OWN", "BOOKING_CANCEL_OWN"),
-                "Nguyễn Văn Học (Sinh Viên)"
+                "Sinh Viên Mới Cấp (Bắt Buộc Đổi Mật Khẩu)"
             )
         }
 
@@ -96,8 +101,8 @@ class MockDataInterceptor @Inject constructor() : Interceptor {
             "refresh_token": "mock_refresh_token_$email",
             "expires_in": 86400,
             "user": {
-              "id": 1,
-              "username": "user123",
+              "id": 99,
+              "username": "user99",
               "full_name": "$fullName",
               "email": "$email",
               "phone": "0905123456",

@@ -1,0 +1,183 @@
+openapi: 3.0.3
+info:
+  title: DAU RMS REST API
+  description: Backend REST API Spec for DAU RMS (Room Management System - Da Nang University of Architecture)
+  version: 1.0.0
+servers:
+  - url: https://api-rms.dau.edu.vn/api/v1
+    description: Production Server
+  - url: http://localhost:3000/api/v1
+    description: Local Development Server
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: string
+          example: INVALID_INPUT
+        message:
+          type: string
+          example: Dữ liệu không hợp lệ
+        details:
+          type: object
+          nullable: true
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        full_name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          example: STUDENT
+        permissions:
+          type: array
+          items:
+            type: string
+        department_name:
+          type: string
+        status:
+          type: string
+          example: ACTIVE
+        must_change_password:
+          type: boolean
+
+paths:
+  /health:
+    get:
+      summary: Health check endpoint
+      responses:
+        '200':
+          description: Service is healthy
+
+  /auth/login:
+    post:
+      summary: Đăng nhập hệ thống
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Đăng nhập thành công
+        '401':
+          description: Sai thông tin đăng nhập
+        '403':
+          description: Tài khoản bị khóa hoặc cần đổi mật khẩu
+
+  /auth/logout:
+    post:
+      summary: Đăng xuất hệ thống (Thu hồi token)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Đăng xuất thành công
+
+  /me:
+    get:
+      summary: Xem hồ sơ cá nhân
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Trả về thông tin hồ sơ
+
+  /me/password:
+    put:
+      summary: Đổi mật khẩu
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [oldPassword, newPassword]
+              properties:
+                oldPassword:
+                  type: string
+                newPassword:
+                  type: string
+      responses:
+        '200':
+          description: Đổi mật khẩu thành công
+
+  /rooms:
+    get:
+      summary: Danh sách phòng học
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách phòng học
+
+  /bookings:
+    post:
+      summary: Tạo đơn đặt phòng
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Đặt phòng thành công
+        '409':
+          description: Xung đột lịch phòng
+
+  /approvals/pending:
+    get:
+      summary: Danh sách đơn chờ duyệt
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách đơn chờ duyệt
+
+  /checkins/scan:
+    post:
+      summary: Check-in phòng học
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Check-in thành công
+
+  /issues:
+    post:
+      summary: Báo cáo sự cố
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Tạo báo cáo sự cố thành công
+
+  /admin/users:
+    get:
+      summary: Quản lý người dùng (Admin)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Danh sách người dùng

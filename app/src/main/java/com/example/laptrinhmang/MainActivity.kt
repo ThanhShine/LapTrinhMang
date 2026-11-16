@@ -69,7 +69,11 @@ fun DauRmsApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    // Observe global session events (401, 403, 409)
+    val profileViewModel: ProfileViewModel = hiltViewModel()
+    val profileUiState by profileViewModel.uiState.collectAsState()
+    val currentUser = profileUiState.user
+
+    // Observe global session events (401, 403 PASSWORD_CHANGE_REQUIRED, 403 Forbidden, 409 Conflict)
     LaunchedEffect(Unit) {
         sessionManager.sessionEvents.collect { event ->
             when (event) {
@@ -79,6 +83,14 @@ fun DauRmsApp(
                     }
                     navController.navigate("login") {
                         popUpTo(0) { inclusive = true }
+                    }
+                }
+                is SessionEvent.PasswordChangeRequired -> {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Bạn phải đổi mật khẩu trước khi sử dụng ứng dụng.")
+                    }
+                    navController.navigate("force_change_password") {
+                        popUpTo("login") { inclusive = true }
                     }
                 }
                 is SessionEvent.Forbidden -> {
@@ -94,10 +106,6 @@ fun DauRmsApp(
             }
         }
     }
-
-    val profileViewModel: ProfileViewModel = hiltViewModel()
-    val profileUiState by profileViewModel.uiState.collectAsState()
-    val currentUser = profileUiState.user
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
@@ -177,12 +185,10 @@ fun DauRmsApp(
                     },
                     onSubmitChangePassword = { oldPass, newPass, onDone ->
                         scope.launch {
-                            val res = profileViewModel.uiState.value
                             profileViewModel.onOldPasswordChanged(oldPass)
                             profileViewModel.onNewPasswordChanged(newPass)
                             profileViewModel.onConfirmNewPasswordChanged(newPass)
                             profileViewModel.submitChangePassword()
-                            // Check result
                             kotlinx.coroutines.delay(500)
                             if (profileViewModel.uiState.value.errorMessage == null) {
                                 onDone(true, null)

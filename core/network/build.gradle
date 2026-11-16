@@ -11,8 +11,21 @@ android {
 
     defaultConfig {
         minSdk 26
-        buildConfigField "String", "BASE_URL", "\"https://api-rms.dau.edu.vn/api/v1/\""
-        buildConfigField "Boolean", "USE_MOCK_DATA", "true"
+        missingDimensionStrategy "env", "dev", "mock"
+    }
+
+    flavorDimensions += "env"
+    productFlavors {
+        mock {
+            dimension "env"
+            buildConfigField "Boolean", "USE_MOCK_DATA", "true"
+            buildConfigField "String", "BASE_URL", "\"https://api-rms.dau.edu.vn/api/v1/\""
+        }
+        dev {
+            dimension "env"
+            buildConfigField "Boolean", "USE_MOCK_DATA", "false"
+            buildConfigField "String", "BASE_URL", "\"http://10.0.2.2:3000/api/v1/\""
+        }
     }
 
     buildFeatures {
