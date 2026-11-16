@@ -6,23 +6,39 @@ const loginSchema = z.object({
 });
 
 const changePasswordSchema = z.object({
-  oldPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại'),
-  newPassword: z.string()
-    .min(8, 'Mật khẩu mới phải có ít nhất 8 ký tự')
-    .refine(val => /[a-zA-Z]/.test(val) && /[\d\W]/.test(val), {
-      message: 'Mật khẩu mới phải bao gồm cả chữ cái và chữ số hoặc ký tự đặc biệt'
-    })
+  oldPassword: z.string().optional(),
+  old_password: z.string().optional(),
+  newPassword: z.string().optional(),
+  new_password: z.string().optional()
+}).transform(data => ({
+  oldPassword: data.oldPassword || data.old_password,
+  newPassword: data.newPassword || data.new_password
+})).refine(data => Boolean(data.oldPassword && data.oldPassword.length > 0), {
+  message: 'Vui lòng nhập mật khẩu hiện tại',
+  path: ['oldPassword']
+}).refine(data => Boolean(data.newPassword && data.newPassword.length >= 8 && /[a-zA-Z]/.test(data.newPassword) && /[\d\W]/.test(data.newPassword)), {
+  message: 'Mật khẩu mới phải từ 8 ký tự trở lên, bao gồm chữ cái và số/ký tự đặc biệt',
+  path: ['newPassword']
 });
 
 const updateProfileSchema = z.object({
-  fullName: z.string().min(1, 'Họ và tên không được để trống').optional(),
+  fullName: z.string().optional(),
+  full_name: z.string().optional(),
   phone: z.string().nullable().optional(),
-  avatarUrl: z.string().nullable().optional()
-});
+  avatarUrl: z.string().nullable().optional(),
+  avatar_url: z.string().nullable().optional()
+}).transform(data => ({
+  fullName: data.fullName || data.full_name,
+  phone: data.phone,
+  avatarUrl: data.avatarUrl || data.avatar_url
+}));
 
 const registerDeviceSchema = z.object({
-  fcmToken: z.string().min(1, 'Token thiết bị FCM không được để trống')
-});
+  fcmToken: z.string().optional(),
+  fcm_token: z.string().optional()
+}).transform(data => ({
+  fcmToken: data.fcmToken || data.fcm_token
+}));
 
 module.exports = {
   loginSchema,
