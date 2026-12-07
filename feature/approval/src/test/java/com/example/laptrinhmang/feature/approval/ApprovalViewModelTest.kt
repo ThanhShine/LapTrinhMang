@@ -1,25 +1,27 @@
 package com.example.laptrinhmang.feature.approval
 
 import com.example.laptrinhmang.core.model.NetworkResult
+import com.example.laptrinhmang.feature.approval.data.model.AdjustScheduleRequest
+import com.example.laptrinhmang.feature.approval.data.model.ApiResponse
+import com.example.laptrinhmang.feature.approval.data.model.ApprovalDecisionRequest
+import com.example.laptrinhmang.feature.approval.data.model.ApprovalItemDto
+import com.example.laptrinhmang.feature.approval.data.model.ApprovalRuleDto
+import com.example.laptrinhmang.feature.approval.data.model.BatchApprovalRequest
+import com.example.laptrinhmang.feature.approval.data.model.BatchApprovalResponseDto
+import com.example.laptrinhmang.feature.approval.data.model.CampusScheduleResponseDto
+import com.example.laptrinhmang.feature.approval.data.model.LockScheduleRequest
+import com.example.laptrinhmang.feature.approval.data.model.LockScheduleResponseDto
+import com.example.laptrinhmang.feature.approval.data.model.RoomCategoryDto
 import com.example.laptrinhmang.feature.approval.data.remote.ApprovalApiService
 import com.example.laptrinhmang.feature.approval.data.remote.MockApprovalDataSource
 import com.example.laptrinhmang.feature.approval.data.repository.ApprovalRepositoryImpl
-import com.example.laptrinhmang.feature.approval.domain.model.ApprovalItem
-import com.example.laptrinhmang.feature.approval.domain.model.ApprovalPriority
 import com.example.laptrinhmang.feature.approval.domain.model.ApprovalStatus
-import com.example.laptrinhmang.feature.approval.domain.usecase.AdjustScheduleUseCase
-import com.example.laptrinhmang.feature.approval.domain.usecase.ApprovalRulesUseCases
 import com.example.laptrinhmang.feature.approval.domain.usecase.BatchDecideApprovalsUseCase
 import com.example.laptrinhmang.feature.approval.domain.usecase.DecideApprovalUseCase
-import com.example.laptrinhmang.feature.approval.domain.usecase.GetCampusScheduleUseCase
-import com.example.laptrinhmang.feature.approval.domain.usecase.GetPendingApprovalsUseCase
 import com.example.laptrinhmang.feature.approval.domain.usecase.LockRoomSlotUseCase
 import com.example.laptrinhmang.feature.approval.domain.usecase.RoomCategoryUseCases
-import com.example.laptrinhmang.feature.approval.ui.ApprovalTab
-import com.example.laptrinhmang.feature.approval.ui.ApprovalViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -31,7 +33,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.lang.reflect.Proxy
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ApprovalViewModelTest {
@@ -39,6 +40,7 @@ class ApprovalViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 
     private lateinit var mockDataSource: MockApprovalDataSource
+    private lateinit var fakeApiService: ApprovalApiService
     private lateinit var repository: ApprovalRepositoryImpl
     private lateinit var decideApprovalUseCase: DecideApprovalUseCase
     private lateinit var batchDecideApprovalsUseCase: BatchDecideApprovalsUseCase
@@ -50,13 +52,51 @@ class ApprovalViewModelTest {
         Dispatchers.setMain(testDispatcher)
         mockDataSource = MockApprovalDataSource()
 
-        // Mock api service proxy
-        val dummyApiService = Proxy.newProxyInstance(
-            ApprovalApiService::class.java.classLoader,
-            arrayOf(ApprovalApiService::class.java)
-        ) { _, _, _ -> null } as ApprovalApiService
+        // Fake ApprovalApiService ủy quyền về MockApprovalDataSource giúp chạy được cả mockDebug & devDebug unit test
+        fakeApiService = object : ApprovalApiService {
+            override suspend fun getPendingApprovals(page: Int, limit: Int, search: String?): ApiResponse<List<ApprovalItemDto>> =
+                ApiResponse(200, "Thành công", mockDataSource.getPendingApprovals(search))
 
-        repository = ApprovalRepositoryImpl(dummyApiService, mockDataSource)
+            override suspend fun decideApproval(id: String, request: ApprovalDecisionRequest): ApiResponse<ApprovalItemDto> =
+                ApiResponse(200, "Thành công", mockDataSource.decideApproval(id, request))
+
+            override suspend fun batchDecide(request: BatchApprovalRequest): ApiResponse<BatchApprovalResponseDto> =
+                ApiResponse(200, "Thành công", mockDataSource.batchDecide(request))
+
+            override suspend fun getCampusSchedule(date: String, building: String?): ApiResponse<CampusScheduleResponseDto> =
+                ApiResponse(200, "Thành công", mockDataSource.getCampusSchedule(date, building))
+
+            override suspend fun adjustSchedule(bookingId: String, request: AdjustScheduleRequest): ApiResponse<ApprovalItemDto> =
+                ApiResponse(200, "Thành công", mockDataSource.adjustSchedule(bookingId, request))
+
+            override suspend fun lockRoomSlot(roomId: String, request: LockScheduleRequest): ApiResponse<LockScheduleResponseDto> =
+                ApiResponse(200, "Thành công", mockDataSource.lockRoomSlot(roomId, request))
+
+            override suspend fun getApprovalRules(): ApiResponse<List<ApprovalRuleDto>> =
+                ApiResponse(200, "Thành công", mockDataSource.getRules())
+
+            override suspend fun updateApprovalRule(ruleId: String, rule: ApprovalRuleDto): ApiResponse<ApprovalRuleDto> =
+                ApiResponse(200, "Thành công", mockDataSource.updateRule(ruleId, rule))
+
+            override suspend fun sendReminder(bookingId: String): ApiResponse<Unit> =
+                ApiResponse(200, "Thành công", Unit)
+
+            override suspend fun getRoomCategories(): ApiResponse<List<RoomCategoryDto>> =
+                ApiResponse(200, "Thành công", mockDataSource.getCategories())
+
+            override suspend fun createRoomCategory(category: RoomCategoryDto): ApiResponse<RoomCategoryDto> =
+                ApiResponse(201, "Thành công", mockDataSource.createCategory(category))
+
+            override suspend fun updateRoomCategory(id: String, category: RoomCategoryDto): ApiResponse<RoomCategoryDto> =
+                ApiResponse(200, "Thành công", mockDataSource.updateCategory(id, category))
+
+            override suspend fun deleteRoomCategory(id: String): ApiResponse<Unit> {
+                mockDataSource.deleteCategory(id)
+                return ApiResponse(200, "Thành công", Unit)
+            }
+        }
+
+        repository = ApprovalRepositoryImpl(fakeApiService, mockDataSource)
         decideApprovalUseCase = DecideApprovalUseCase(repository)
         batchDecideApprovalsUseCase = BatchDecideApprovalsUseCase(repository)
         lockRoomSlotUseCase = LockRoomSlotUseCase(repository)
