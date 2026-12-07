@@ -380,3 +380,14 @@ INSERT IGNORE INTO notifications (id, user_id, title, message, is_read, target_s
 
 INSERT IGNORE INTO audit_logs (id, user_id, user_name, action, description, ip_address) VALUES
 (1, 1, 'Nguyễn Hữu Thành', 'SYSTEM_INIT', 'Khởi tạo hệ thống CSDL DAU RMS với 20 bảng nghiệp vụ', '127.0.0.1');
+
+-- Dữ liệu đặt phòng & khóa khung giờ mẫu (phục vụ kiểm thử & demo PH2/PH3/PH4)
+INSERT IGNORE INTO bookings (id, booking_code, room_id, user_id, title, purpose, attendee_count, start_time, end_time, status) VALUES
+(1, 'BK-2026-001', 1, 4, 'Học bù môn Lập trình mạng', 'Học bù môn Lập trình mạng', 45, '2026-11-20 08:00:00', '2026-11-20 11:30:00', 'PENDING'),
+(2, 'BK-2026-002', 3, 3, 'Thi kết thúc học phần An toàn thông tin', 'Thi kết thúc học phần An toàn thông tin', 40, '2026-11-20 13:30:00', '2026-11-20 16:45:00', 'PENDING'),
+(3, 'BK-2026-003', 5, 3, 'Tọa đàm Sinh viên khởi nghiệp ĐH Kiến Trúc', 'Tọa đàm Sinh viên khởi nghiệp ĐH Kiến Trúc', 150, '2026-11-22 14:00:00', '2026-11-22 17:30:00', 'PENDING'),
+(4, 'BK-2026-090', 2, 3, 'Giảng dạy Kiến trúc máy tính', 'Giảng dạy Kiến trúc máy tính', 40, '2026-11-20 07:30:00', '2026-11-20 11:00:00', 'APPROVED'),
+(5, 'BK-2026-088', 4, 4, 'Sinh hoạt Câu lạc bộ Lập trình', 'Sinh hoạt Câu lạc bộ Lập trình', 35, '2026-11-20 14:00:00', '2026-11-20 17:00:00', 'APPROVED');
+
+INSERT IGNORE INTO room_locks (id, room_id, locked_by, start_time, end_time, reason) VALUES
+(1, 2, 2, '2026-11-20 11:30:00', '2026-11-20 13:00:00', 'Bảo trì hệ thống điện tổng tòa nhà A');
