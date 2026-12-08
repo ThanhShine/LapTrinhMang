@@ -3,6 +3,7 @@ package com.example.laptrinhmang.feature.booking.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.laptrinhmang.core.model.Booking
+import com.example.laptrinhmang.core.model.BookingStatus
 import com.example.laptrinhmang.core.model.Building
 import com.example.laptrinhmang.core.model.NetworkResult
 import com.example.laptrinhmang.core.model.Room
@@ -142,7 +143,43 @@ class BookingViewModel @Inject constructor(
                 is NetworkResult.Success -> {
                     _uiState.update { it.copy(favoriteRooms = result.data) }
                 }
+                is NetworkResult.Error -> {
+                    _uiState.update { it.copy(errorMessage = result.apiError.message) }
+                }
                 else -> Unit
+            }
+        }
+    }
+
+    fun searchAvailableRooms(startTime: String, endTime: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            val state = _uiState.value
+            when (val result = bookingRepository.searchAvailableRooms(
+                startTime = startTime,
+                endTime = endTime,
+                buildingId = state.selectedBuildingId,
+                roomTypeId = state.selectedRoomTypeId,
+                minCapacity = state.minCapacity
+            )) {
+                is NetworkResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            rooms = result.data,
+                            userMessage = "Tìm thấy ${result.data.size} phòng trống phù hợp."
+                        )
+                    }
+                }
+                is NetworkResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = result.apiError.message
+                        )
+                    }
+                }
+                else -> _uiState.update { it.copy(isLoading = false) }
             }
         }
     }
@@ -161,6 +198,9 @@ class BookingViewModel @Inject constructor(
                             userMessage = if (result.data) "Đã thêm vào danh sách yêu thích" else "Đã xóa khỏi yêu thích"
                         )
                     }
+                }
+                is NetworkResult.Error -> {
+                    _uiState.update { it.copy(errorMessage = result.apiError.message) }
                 }
                 else -> Unit
             }
@@ -231,15 +271,21 @@ class BookingViewModel @Inject constructor(
                 recurringRule = recurringRule
             )) {
                 is NetworkResult.Success -> {
+                    val statusMsg = if (result.data.status == BookingStatus.APPROVED) {
+                        "Đặt phòng ${targetRoom.roomCode} thành công! Đơn đã được tự động phê duyệt."
+                    } else {
+                        "Đã gửi yêu cầu đặt phòng ${targetRoom.roomCode} thành công! Đơn đang chờ phê duyệt."
+                    }
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             showCreateDialog = false,
                             bookingTargetRoom = null,
-                            userMessage = "Đã gửi yêu cầu đặt phòng ${targetRoom.roomCode} thành công! Đơn đang chờ phê duyệt."
+                            userMessage = statusMsg
                         )
                     }
                     loadMyBookings()
+                    loadSchedule()
                 }
                 is NetworkResult.Error -> {
                     _uiState.update {
@@ -376,38 +422,66 @@ class BookingViewModel @Inject constructor(
 
     fun addBuilding(title: String, subtitle: String) {
         viewModelScope.launch {
-            val code = title.take(2).uppercase()
+            val code = title.take(6).uppercase().replace(" ", "_")
             val floors = subtitle.filter { it.isDigit() }.toIntOrNull() ?: 3
-            bookingRepository.createBuilding(title, code, floors, subtitle)
-            loadBuildingsAndTypes()
-            _uiState.update { it.copy(userMessage = "Đã thêm tòa nhà: $title") }
+            when (val res = bookingRepository.createBuilding(title, code, floors, subtitle)) {
+                is NetworkResult.Success -> {
+                    loadBuildingsAndTypes()
+                    _uiState.update { it.copy(userMessage = "Đã thêm tòa nhà: $title") }
+                }
+                is NetworkResult.Error -> {
+                    _uiState.update { it.copy(errorMessage = res.apiError.message) }
+                }
+                else -> Unit
+            }
         }
     }
 
     fun deleteBuilding(id: String) {
         viewModelScope.launch {
             val bId = id.toLongOrNull() ?: return@launch
-            bookingRepository.deleteBuilding(bId)
-            loadBuildingsAndTypes()
-            _uiState.update { it.copy(userMessage = "Đã xóa tòa nhà thành công") }
+            when (val res = bookingRepository.deleteBuilding(bId)) {
+                is NetworkResult.Success -> {
+                    loadBuildingsAndTypes()
+                    _uiState.update { it.copy(userMessage = "Đã xóa tòa nhà thành công") }
+                }
+                is NetworkResult.Error -> {
+                    _uiState.update { it.copy(errorMessage = res.apiError.message) }
+                }
+                else -> Unit
+            }
         }
     }
 
     fun addRoomType(title: String, subtitle: String) {
         viewModelScope.launch {
-            val code = title.replace(" ", "_").uppercase().take(8)
-            bookingRepository.createRoomType(title, code, subtitle)
-            loadBuildingsAndTypes()
-            _uiState.update { it.copy(userMessage = "Đã thêm loại phòng: $title") }
+            val code = title.replace(" ", "_").uppercase().take(12)
+            when (val res = bookingRepository.createRoomType(title, code, subtitle)) {
+                is NetworkResult.Success -> {
+                    loadBuildingsAndTypes()
+                    _uiState.update { it.copy(userMessage = "Đã thêm loại phòng: $title") }
+                }
+                is NetworkResult.Error -> {
+                    _uiState.update { it.copy(errorMessage = res.apiError.message) }
+                }
+                else -> Unit
+            }
         }
     }
 
     fun deleteRoomType(id: String) {
         viewModelScope.launch {
             val rtId = id.toLongOrNull() ?: return@launch
-            bookingRepository.deleteRoomType(rtId)
-            loadBuildingsAndTypes()
-            _uiState.update { it.copy(userMessage = "Đã xóa loại phòng thành công") }
+            when (val res = bookingRepository.deleteRoomType(rtId)) {
+                is NetworkResult.Success -> {
+                    loadBuildingsAndTypes()
+                    _uiState.update { it.copy(userMessage = "Đã xóa loại phòng thành công") }
+                }
+                is NetworkResult.Error -> {
+                    _uiState.update { it.copy(errorMessage = res.apiError.message) }
+                }
+                else -> Unit
+            }
         }
     }
 

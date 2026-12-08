@@ -161,6 +161,8 @@ CREATE TABLE IF NOT EXISTS bookings (
     status ENUM('PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'CHECKED_IN', 'COMPLETED', 'NO_SHOW') NOT NULL DEFAULT 'PENDING',
     reject_reason VARCHAR(500) NULL,
     cancel_reason VARCHAR(500) NULL,
+    is_recurring TINYINT(1) NOT NULL DEFAULT 0,
+    recurring_rule VARCHAR(100) NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     INDEX idx_bookings_room_time (room_id, start_time, end_time, status),

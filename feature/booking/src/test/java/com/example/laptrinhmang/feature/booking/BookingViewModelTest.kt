@@ -124,6 +124,42 @@ class BookingViewModelTest {
         assertEquals(1, rooms.size)
         assertEquals("C.201", rooms.first().roomCode)
     }
+
+    @Test
+    fun searchAvailableRooms_filters_out_conflicting_rooms() = runTest {
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.searchAvailableRooms(
+            startTime = "2026-04-12T09:00:00+07:00",
+            endTime = "2026-04-12T10:00:00+07:00"
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val available = viewModel.uiState.value.rooms
+        assertEquals(1, available.size)
+        assertEquals("C.201", available.first().roomCode)
+    }
+
+    @Test
+    fun create_booking_conflict_sets_error_message() = runTest {
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val targetRoom = viewModel.uiState.value.rooms.first()
+        viewModel.openCreateBookingDialog(targetRoom)
+        viewModel.submitCreateBooking(
+            startTime = "2026-04-12T09:00:00+07:00",
+            endTime = "2026-04-12T10:30:00+07:00",
+            purpose = "Đặt trùng giờ phòng A.302",
+            attendeeCount = 20,
+            isRecurring = false,
+            recurringRule = null
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.showCreateDialog)
+        assertNotNull(viewModel.uiState.value.errorMessage)
+        assertTrue(viewModel.uiState.value.errorMessage!!.contains("trùng", ignoreCase = true))
+    }
 }
 
 private class FakeBookingRepository : BookingRepository {
@@ -188,6 +224,23 @@ private class FakeBookingRepository : BookingRepository {
         else NetworkResult.Error(ApiError(404, message = "Not found"))
     }
 
+    override suspend fun searchAvailableRooms(
+        startTime: String,
+        endTime: String,
+        buildingId: Long?,
+        roomTypeId: Long?,
+        minCapacity: Int?,
+        amenities: List<String>
+    ): NetworkResult<List<Room>> {
+        val available = rooms.filter { room ->
+            val conflict = bookings.any { b ->
+                b.roomId == room.id && b.startTime < endTime && b.endTime > startTime
+            }
+            !conflict
+        }
+        return NetworkResult.Success(available)
+    }
+
     override suspend fun toggleFavorite(roomId: Long): NetworkResult<Boolean> {
         val index = rooms.indexOfFirst { it.id == roomId }
         if (index != -1) {
@@ -211,6 +264,18 @@ private class FakeBookingRepository : BookingRepository {
         isRecurring: Boolean,
         recurringRule: String?
     ): NetworkResult<Booking> {
+        val hasConflict = bookings.any { b ->
+            b.roomId == roomId && b.startTime < endTime && b.endTime > startTime
+        }
+        if (hasConflict) {
+            return NetworkResult.Error(
+                ApiError(
+                    statusCode = 409,
+                    code = "BOOKING_CONFLICT",
+                    message = "Khung giờ bạn chọn đã bị trùng lịch đặt phòng."
+                )
+            )
+        }
         val newBooking = Booking(
             id = (bookings.size + 100).toLong(),
             bookingCode = "BK-2026-${bookings.size + 100}",

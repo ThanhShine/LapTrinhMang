@@ -20,16 +20,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.ListAlt
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,6 +38,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
@@ -49,7 +51,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -119,7 +125,7 @@ fun BookingScreen(
                         icon = {
                             val icon: ImageVector = when (tab) {
                                 BookingTab.ROOMS -> Icons.Default.MeetingRoom
-                                BookingTab.MY_BOOKINGS -> Icons.Default.ListAlt
+                                BookingTab.MY_BOOKINGS -> Icons.AutoMirrored.Filled.ListAlt
                                 BookingTab.FAVORITES -> Icons.Default.Favorite
                                 BookingTab.SCHEDULE -> Icons.Default.CalendarMonth
                                 BookingTab.MANAGEMENT -> Icons.Default.Settings
@@ -194,6 +200,11 @@ private fun RoomsTabContent(
     uiState: BookingUiState,
     viewModel: BookingViewModel
 ) {
+    var showSlotSearch by remember { mutableStateOf(false) }
+    var slotDate by remember { mutableStateOf(LocalDate.now().plusDays(1).format(DateTimeFormatter.ISO_LOCAL_DATE)) }
+    var slotStart by remember { mutableStateOf("08:00") }
+    var slotEnd by remember { mutableStateOf("11:00") }
+
     Column(modifier = Modifier.fillMaxSize()) {
         // Search Bar
         OutlinedTextField(
@@ -202,9 +213,18 @@ private fun RoomsTabContent(
             placeholder = { Text("Tìm theo mã phòng, tên phòng hoặc tiện ích...") },
             leadingIcon = { Icon(imageVector = Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
-                if (uiState.searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
-                        Icon(imageVector = Icons.Default.Clear, contentDescription = "Xóa")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { showSlotSearch = !showSlotSearch }) {
+                        Icon(
+                            imageVector = Icons.Default.EventAvailable,
+                            contentDescription = "Tìm phòng trống theo khung giờ",
+                            tint = if (showSlotSearch) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (uiState.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.onSearchQueryChanged("") }) {
+                            Icon(imageVector = Icons.Default.Clear, contentDescription = "Xóa")
+                        }
                     }
                 }
             },
@@ -213,6 +233,74 @@ private fun RoomsTabContent(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         )
+
+        if (showSlotSearch) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "Tìm phòng trống theo khung giờ",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = slotDate,
+                            onValueChange = { slotDate = it },
+                            label = { Text("Ngày") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1.3f)
+                        )
+                        OutlinedTextField(
+                            value = slotStart,
+                            onValueChange = { slotStart = it },
+                            label = { Text("Từ") },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.85f)
+                        )
+                        OutlinedTextField(
+                            value = slotEnd,
+                            onValueChange = { slotEnd = it },
+                            label = { Text("Đến") },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.85f)
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                showSlotSearch = false
+                                viewModel.loadRooms()
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Hiện tất cả")
+                        }
+                        Button(
+                            onClick = {
+                                val startIso = "${slotDate.trim()}T${slotStart.trim()}:00+07:00"
+                                val endIso = "${slotDate.trim()}T${slotEnd.trim()}:00+07:00"
+                                viewModel.searchAvailableRooms(startIso, endIso)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Tìm phòng trống")
+                        }
+                    }
+                }
+            }
+        }
 
         // Building Filter Chips
         Row(

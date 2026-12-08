@@ -18,7 +18,7 @@ import retrofit2.http.Query
 
 interface BookingApi {
 
-    @GET("api/v1/rooms")
+    @GET("rooms")
     suspend fun getRooms(
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 30,
@@ -30,59 +30,58 @@ interface BookingApi {
         @Query("is_favorite") isFavorite: Boolean? = null
     ): Response<ApiResponse<PaginatedData<Room>>>
 
-    @GET("api/v1/rooms/{id}")
+    @GET("rooms/{id}")
     suspend fun getRoomDetail(@Path("id") roomId: Long): Response<ApiResponse<Room>>
 
-    @POST("api/v1/rooms/search-available")
+    @POST("rooms/search-available")
     suspend fun searchAvailableRooms(@Body request: SearchAvailableRoomsRequest): Response<ApiResponse<List<Room>>>
 
-    @GET("api/v1/rooms/{id}/schedule")
+    @GET("rooms/{id}/schedule")
     suspend fun getRoomSchedule(
         @Path("id") roomId: Long,
         @Query("date") date: String
     ): Response<ApiResponse<List<RoomScheduleItem>>>
 
-    @POST("api/v1/rooms/{id}/favorite")
+    @POST("rooms/{id}/favorite")
     suspend fun toggleFavorite(@Path("id") roomId: Long): Response<ApiResponse<ToggleFavoriteResponse>>
 
-    @POST("api/v1/bookings")
+    @POST("bookings")
     suspend fun createBooking(@Body request: CreateBookingRequest): Response<ApiResponse<Booking>>
 
-    @GET("api/v1/bookings/my-bookings")
+    @GET("bookings/my-bookings")
     suspend fun getMyBookings(
         @Query("status") status: String? = null,
         @Query("page") page: Int = 1,
         @Query("limit") limit: Int = 50
     ): Response<ApiResponse<PaginatedData<Booking>>>
 
-    @PUT("api/v1/bookings/{id}")
+    @PUT("bookings/{id}")
     suspend fun updateBooking(
         @Path("id") bookingId: Long,
         @Body request: UpdateBookingRequest
     ): Response<ApiResponse<Booking>>
 
-    @POST("api/v1/bookings/{id}/cancel")
+    @POST("bookings/{id}/cancel")
     suspend fun cancelBooking(
         @Path("id") bookingId: Long,
         @Body request: CancelBookingRequest
     ): Response<ApiResponse<Unit>>
 
-    @GET("api/v1/buildings")
+    @GET("buildings")
     suspend fun getBuildings(): Response<ApiResponse<List<Building>>>
 
-    @POST("api/v1/buildings")
+    @POST("buildings")
     suspend fun createBuilding(@Body request: CreateBuildingRequest): Response<ApiResponse<Building>>
 
-    @DELETE("api/v1/buildings/{id}")
+    @DELETE("buildings/{id}")
     suspend fun deleteBuilding(@Path("id") id: Long): Response<ApiResponse<Unit>>
 
-    @GET("api/v1/room-types")
+    @GET("room-types")
     suspend fun getRoomTypes(): Response<ApiResponse<List<RoomType>>>
 
-    @POST("api/v1/room-types")
+    @POST("room-types")
     suspend fun createRoomType(@Body request: CreateRoomTypeRequest): Response<ApiResponse<RoomType>>
 
-    @DELETE("api/v1/room-types/{id}")
+    @DELETE("room-types/{id}")
     suspend fun deleteRoomType(@Path("id") id: Long): Response<ApiResponse<Unit>>
 }
-
