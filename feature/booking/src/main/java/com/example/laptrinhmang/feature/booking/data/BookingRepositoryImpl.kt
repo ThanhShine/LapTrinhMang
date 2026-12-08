@@ -13,6 +13,7 @@ import com.example.laptrinhmang.core.network.TokenManager
 import com.google.gson.Gson
 import kotlinx.coroutines.flow.firstOrNull
 import retrofit2.Response
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,6 +24,13 @@ class BookingRepositoryImpl @Inject constructor(
     private val tokenManager: TokenManager,
     private val gson: Gson
 ) : BookingRepository {
+
+    private data class ServerErrorBody(
+        val status: Int? = null,
+        val code: String? = null,
+        val message: String? = null,
+        val errors: Map<String, String>? = null
+    )
 
     override suspend fun getRooms(
         search: String?,
@@ -50,14 +58,10 @@ class BookingRepositoryImpl @Inject constructor(
             if (response.isSuccessful && response.body()?.data != null) {
                 NetworkResult.Success(response.body()!!.data!!.items)
             } else {
-                NetworkResult.Success(
-                    mockDataSource.getRooms(search, buildingId, roomTypeId, minCapacity, status, isFavorite)
-                )
+                parseError(response, "Không thể tải danh sách phòng học")
             }
         } catch (e: Exception) {
-            NetworkResult.Success(
-                mockDataSource.getRooms(search, buildingId, roomTypeId, minCapacity, status, isFavorite)
-            )
+            mapException(e, "Không thể tải danh sách phòng học")
         }
     }
 
@@ -73,23 +77,70 @@ class BookingRepositoryImpl @Inject constructor(
             if (response.isSuccessful && response.body()?.data != null) {
                 NetworkResult.Success(response.body()!!.data!!)
             } else {
-                val room = mockDataSource.getRoomById(roomId)
-                if (room != null) NetworkResult.Success(room)
-                else parseError(response)
+                parseError(response, "Không thể tải chi tiết phòng học")
             }
         } catch (e: Exception) {
-            val room = mockDataSource.getRoomById(roomId)
-            if (room != null) NetworkResult.Success(room)
-            else NetworkResult.Error(ApiError(500, message = e.localizedMessage ?: "Lỗi kết nối"))
+            mapException(e, "Không thể tải chi tiết phòng học")
+        }
+    }
+
+    override suspend fun searchAvailableRooms(
+        startTime: String,
+        endTime: String,
+        buildingId: Long?,
+        roomTypeId: Long?,
+        minCapacity: Int?,
+        amenities: List<String>
+    ): NetworkResult<List<Room>> {
+        if (BuildConfig.USE_MOCK_DATA) {
+            return NetworkResult.Success(
+                mockDataSource.searchAvailableRooms(
+                    startTime = startTime,
+                    endTime = endTime,
+                    buildingId = buildingId,
+                    roomTypeId = roomTypeId,
+                    minCapacity = minCapacity,
+                    amenities = amenities
+                )
+            )
+        }
+
+        return try {
+            val response = bookingApi.searchAvailableRooms(
+                SearchAvailableRoomsRequest(
+                    startTime = startTime,
+                    endTime = endTime,
+                    buildingId = buildingId,
+                    roomTypeId = roomTypeId,
+                    minCapacity = minCapacity,
+                    amenities = amenities
+                )
+            )
+            if (response.isSuccessful && response.body()?.data != null) {
+                NetworkResult.Success(response.body()!!.data!!)
+            } else {
+                parseError(response, "Không thể tìm phòng trống")
+            }
+        } catch (e: Exception) {
+            mapException(e, "Không thể tìm phòng trống")
         }
     }
 
     override suspend fun toggleFavorite(roomId: Long): NetworkResult<Boolean> {
-        val newState = mockDataSource.toggleFavorite(roomId)
-        if (!BuildConfig.USE_MOCK_DATA) {
-            runCatching { bookingApi.toggleFavorite(roomId) }
+        if (BuildConfig.USE_MOCK_DATA) {
+            return NetworkResult.Success(mockDataSource.toggleFavorite(roomId))
         }
-        return NetworkResult.Success(newState)
+
+        return try {
+            val response = bookingApi.toggleFavorite(roomId)
+            if (response.isSuccessful && response.body()?.data != null) {
+                NetworkResult.Success(response.body()!!.data!!.isFavorite)
+            } else {
+                parseError(response, "Không thể cập nhật trạng thái yêu thích")
+            }
+        } catch (e: Exception) {
+            mapException(e, "Không thể cập nhật trạng thái yêu thích")
+        }
     }
 
     override suspend fun getRoomSchedule(roomId: Long, date: String): NetworkResult<List<RoomScheduleItem>> {
@@ -102,10 +153,10 @@ class BookingRepositoryImpl @Inject constructor(
             if (response.isSuccessful && response.body()?.data != null) {
                 NetworkResult.Success(response.body()!!.data!!)
             } else {
-                NetworkResult.Success(mockDataSource.getRoomSchedule(roomId, date))
+                parseError(response, "Không thể tải lịch sử dụng phòng")
             }
         } catch (e: Exception) {
-            NetworkResult.Success(mockDataSource.getRoomSchedule(roomId, date))
+            mapException(e, "Không thể tải lịch sử dụng phòng")
         }
     }
 
@@ -118,11 +169,10 @@ class BookingRepositoryImpl @Inject constructor(
         isRecurring: Boolean,
         recurringRule: String?
     ): NetworkResult<Booking> {
-        val currentUser = tokenManager.userFlow.firstOrNull()
-        val userId = currentUser?.id ?: 4L
-        val userFullName = currentUser?.fullName ?: "Nguyễn Văn Học (Sinh Viên)"
-
         if (BuildConfig.USE_MOCK_DATA) {
+            val currentUser = tokenManager.userFlow.firstOrNull()
+            val userId = currentUser?.id ?: 4L
+            val userFullName = currentUser?.fullName ?: "Nguyễn Văn Học (Sinh Viên)"
             return mockDataSource.createBooking(
                 roomId = roomId,
                 startTime = startTime,
@@ -151,35 +201,10 @@ class BookingRepositoryImpl @Inject constructor(
             if (response.isSuccessful && response.body()?.data != null) {
                 NetworkResult.Success(response.body()!!.data!!)
             } else {
-                val error = parseError<Booking>(response)
-                if (response.code() == 409) {
-                    error
-                } else {
-                    mockDataSource.createBooking(
-                        roomId = roomId,
-                        startTime = startTime,
-                        endTime = endTime,
-                        purpose = purpose,
-                        attendeeCount = attendeeCount,
-                        isRecurring = isRecurring,
-                        recurringRule = recurringRule,
-                        userId = userId,
-                        userFullName = userFullName
-                    )
-                }
+                parseError(response, "Không thể tạo yêu cầu đặt phòng")
             }
         } catch (e: Exception) {
-            mockDataSource.createBooking(
-                roomId = roomId,
-                startTime = startTime,
-                endTime = endTime,
-                purpose = purpose,
-                attendeeCount = attendeeCount,
-                isRecurring = isRecurring,
-                recurringRule = recurringRule,
-                userId = userId,
-                userFullName = userFullName
-            )
+            mapException(e, "Không thể tạo yêu cầu đặt phòng")
         }
     }
 
@@ -193,10 +218,10 @@ class BookingRepositoryImpl @Inject constructor(
             if (response.isSuccessful && response.body()?.data != null) {
                 NetworkResult.Success(response.body()!!.data!!.items)
             } else {
-                NetworkResult.Success(mockDataSource.getMyBookings(status))
+                parseError(response, "Không thể tải danh sách đơn đặt phòng")
             }
         } catch (e: Exception) {
-            NetworkResult.Success(mockDataSource.getMyBookings(status))
+            mapException(e, "Không thể tải danh sách đơn đặt phòng")
         }
     }
 
@@ -219,10 +244,10 @@ class BookingRepositoryImpl @Inject constructor(
             if (response.isSuccessful && response.body()?.data != null) {
                 NetworkResult.Success(response.body()!!.data!!)
             } else {
-                mockDataSource.updateBooking(bookingId, startTime, endTime, purpose, attendeeCount)
+                parseError(response, "Không thể cập nhật yêu cầu đặt phòng")
             }
         } catch (e: Exception) {
-            mockDataSource.updateBooking(bookingId, startTime, endTime, purpose, attendeeCount)
+            mapException(e, "Không thể cập nhật yêu cầu đặt phòng")
         }
     }
 
@@ -234,79 +259,161 @@ class BookingRepositoryImpl @Inject constructor(
         return try {
             val response = bookingApi.cancelBooking(bookingId, CancelBookingRequest(reason))
             if (response.isSuccessful) {
-                mockDataSource.cancelBooking(bookingId, reason)
                 NetworkResult.Success(Unit)
             } else {
-                mockDataSource.cancelBooking(bookingId, reason)
+                parseError(response, "Không thể hủy đơn đặt phòng")
             }
         } catch (e: Exception) {
-            mockDataSource.cancelBooking(bookingId, reason)
+            mapException(e, "Không thể hủy đơn đặt phòng")
         }
     }
 
     override suspend fun getBuildings(): NetworkResult<List<Building>> {
-        if (BuildConfig.USE_MOCK_DATA) return NetworkResult.Success(mockDataSource.getBuildings())
+        if (BuildConfig.USE_MOCK_DATA) {
+            return NetworkResult.Success(mockDataSource.getBuildings())
+        }
+
         return try {
             val response = bookingApi.getBuildings()
-            if (response.isSuccessful && response.body()?.data != null) NetworkResult.Success(response.body()!!.data!!)
-            else NetworkResult.Success(mockDataSource.getBuildings())
+            if (response.isSuccessful && response.body()?.data != null) {
+                NetworkResult.Success(response.body()!!.data!!)
+            } else {
+                parseError(response, "Không thể tải danh sách tòa nhà")
+            }
         } catch (e: Exception) {
-            NetworkResult.Success(mockDataSource.getBuildings())
+            mapException(e, "Không thể tải danh sách tòa nhà")
         }
     }
 
     override suspend fun createBuilding(name: String, code: String, floors: Int, desc: String?): NetworkResult<Building> {
-        val b = mockDataSource.createBuilding(name, code, floors, desc)
-        if (!BuildConfig.USE_MOCK_DATA) {
-            runCatching { bookingApi.createBuilding(CreateBuildingRequest(name, code, floors, desc)) }
+        if (BuildConfig.USE_MOCK_DATA) {
+            return NetworkResult.Success(mockDataSource.createBuilding(name, code, floors, desc))
         }
-        return NetworkResult.Success(b)
+
+        return try {
+            val response = bookingApi.createBuilding(CreateBuildingRequest(name, code, floors, desc))
+            if (response.isSuccessful && response.body()?.data != null) {
+                NetworkResult.Success(response.body()!!.data!!)
+            } else {
+                parseError(response, "Không thể tạo tòa nhà")
+            }
+        } catch (e: Exception) {
+            mapException(e, "Không thể tạo tòa nhà")
+        }
     }
 
     override suspend fun deleteBuilding(id: Long): NetworkResult<Unit> {
-        mockDataSource.deleteBuilding(id)
-        if (!BuildConfig.USE_MOCK_DATA) {
-            runCatching { bookingApi.deleteBuilding(id) }
+        if (BuildConfig.USE_MOCK_DATA) {
+            mockDataSource.deleteBuilding(id)
+            return NetworkResult.Success(Unit)
         }
-        return NetworkResult.Success(Unit)
+
+        return try {
+            val response = bookingApi.deleteBuilding(id)
+            if (response.isSuccessful) {
+                NetworkResult.Success(Unit)
+            } else {
+                parseError(response, "Không thể xóa tòa nhà")
+            }
+        } catch (e: Exception) {
+            mapException(e, "Không thể xóa tòa nhà")
+        }
     }
 
     override suspend fun getRoomTypes(): NetworkResult<List<RoomType>> {
-        if (BuildConfig.USE_MOCK_DATA) return NetworkResult.Success(mockDataSource.getRoomTypes())
+        if (BuildConfig.USE_MOCK_DATA) {
+            return NetworkResult.Success(mockDataSource.getRoomTypes())
+        }
+
         return try {
             val response = bookingApi.getRoomTypes()
-            if (response.isSuccessful && response.body()?.data != null) NetworkResult.Success(response.body()!!.data!!)
-            else NetworkResult.Success(mockDataSource.getRoomTypes())
+            if (response.isSuccessful && response.body()?.data != null) {
+                NetworkResult.Success(response.body()!!.data!!)
+            } else {
+                parseError(response, "Không thể tải danh sách loại phòng")
+            }
         } catch (e: Exception) {
-            NetworkResult.Success(mockDataSource.getRoomTypes())
+            mapException(e, "Không thể tải danh sách loại phòng")
         }
     }
 
     override suspend fun createRoomType(name: String, code: String, desc: String?): NetworkResult<RoomType> {
-        val rt = mockDataSource.createRoomType(name, code, desc)
-        if (!BuildConfig.USE_MOCK_DATA) {
-            runCatching { bookingApi.createRoomType(CreateRoomTypeRequest(name, code, desc)) }
+        if (BuildConfig.USE_MOCK_DATA) {
+            return NetworkResult.Success(mockDataSource.createRoomType(name, code, desc))
         }
-        return NetworkResult.Success(rt)
+
+        return try {
+            val response = bookingApi.createRoomType(CreateRoomTypeRequest(name, code, desc))
+            if (response.isSuccessful && response.body()?.data != null) {
+                NetworkResult.Success(response.body()!!.data!!)
+            } else {
+                parseError(response, "Không thể tạo loại phòng")
+            }
+        } catch (e: Exception) {
+            mapException(e, "Không thể tạo loại phòng")
+        }
     }
 
     override suspend fun deleteRoomType(id: Long): NetworkResult<Unit> {
-        mockDataSource.deleteRoomType(id)
-        if (!BuildConfig.USE_MOCK_DATA) {
-            runCatching { bookingApi.deleteRoomType(id) }
+        if (BuildConfig.USE_MOCK_DATA) {
+            mockDataSource.deleteRoomType(id)
+            return NetworkResult.Success(Unit)
         }
-        return NetworkResult.Success(Unit)
+
+        return try {
+            val response = bookingApi.deleteRoomType(id)
+            if (response.isSuccessful) {
+                NetworkResult.Success(Unit)
+            } else {
+                parseError(response, "Không thể xóa loại phòng")
+            }
+        } catch (e: Exception) {
+            mapException(e, "Không thể xóa loại phòng")
+        }
     }
 
-    private fun <T> parseError(response: Response<ApiResponse<T>>): NetworkResult.Error {
-        val errorBody = response.errorBody()?.string()
-        val apiError = if (!errorBody.isNullOrBlank()) {
-            runCatching { gson.fromJson(errorBody, ApiError::class.java) }
-                .getOrDefault(ApiError(response.code(), message = "Lỗi phản hồi (${response.code()})"))
+    private fun <T> parseError(response: Response<ApiResponse<T>>, fallbackMsg: String): NetworkResult.Error {
+        val statusCode = response.code()
+        val errorBody = runCatching { response.errorBody()?.string() }.getOrNull()
+        val parsed = if (!errorBody.isNullOrBlank()) {
+            runCatching { gson.fromJson(errorBody, ServerErrorBody::class.java) }.getOrNull()
         } else {
-            ApiError(response.code(), message = "Lỗi phản hồi (${response.code()})")
+            null
         }
-        return NetworkResult.Error(apiError)
+        val message = parsed?.message?.takeIf { it.isNotBlank() }
+            ?: when (statusCode) {
+                401 -> "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại"
+                403 -> "Bạn không có quyền thực hiện thao tác này"
+                404 -> "Không tìm thấy dữ liệu yêu cầu"
+                409 -> "Khung giờ bạn chọn đã bị trùng lịch hoặc phòng đang tạm khóa"
+                else -> "$fallbackMsg (HTTP $statusCode)"
+            }
+        return NetworkResult.Error(
+            ApiError(
+                statusCode = statusCode,
+                code = parsed?.code,
+                message = message,
+                errors = parsed?.errors
+            )
+        )
+    }
+
+    private fun mapException(e: Exception, fallbackMsg: String): NetworkResult.Error {
+        return when (e) {
+            is IOException -> NetworkResult.Error(
+                ApiError(
+                    statusCode = 503,
+                    code = "NETWORK_ERROR",
+                    message = "Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng."
+                )
+            )
+            else -> NetworkResult.Error(
+                ApiError(
+                    statusCode = 500,
+                    code = "INTERNAL_ERROR",
+                    message = e.localizedMessage ?: fallbackMsg
+                )
+            )
+        }
     }
 }
-
