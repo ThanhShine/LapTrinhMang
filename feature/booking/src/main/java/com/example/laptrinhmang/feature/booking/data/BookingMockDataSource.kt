@@ -220,6 +220,31 @@ class BookingMockDataSource @Inject constructor() {
 
     fun getRoomById(id: Long): Room? = rooms.find { it.id == id }
 
+    fun searchAvailableRooms(
+        startTime: String,
+        endTime: String,
+        buildingId: Long? = null,
+        roomTypeId: Long? = null,
+        minCapacity: Int? = null,
+        amenities: List<String> = emptyList()
+    ): List<Room> {
+        return rooms.filter { room ->
+            val isAvailableStatus = room.status == RoomStatus.AVAILABLE
+            val matchBuilding = buildingId == null || room.buildingId == buildingId
+            val matchType = roomTypeId == null || room.roomTypeId == roomTypeId
+            val matchCapacity = minCapacity == null || room.capacity >= minCapacity
+            val matchAmenities = amenities.isEmpty() || amenities.all { reqAm ->
+                room.amenities.any { it.contains(reqAm, ignoreCase = true) }
+            }
+            val hasConflict = bookings.any {
+                it.roomId == room.id &&
+                        it.status == BookingStatus.APPROVED &&
+                        checkTimeOverlap(it.startTime, it.endTime, startTime, endTime)
+            }
+            isAvailableStatus && matchBuilding && matchType && matchCapacity && matchAmenities && !hasConflict
+        }
+    }
+
     fun toggleFavorite(roomId: Long): Boolean {
         val index = rooms.indexOfFirst { it.id == roomId }
         if (index != -1) {

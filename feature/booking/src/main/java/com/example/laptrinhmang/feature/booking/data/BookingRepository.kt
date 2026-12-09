@@ -19,6 +19,15 @@ interface BookingRepository {
 
     suspend fun getRoomDetail(roomId: Long): NetworkResult<Room>
 
+    suspend fun searchAvailableRooms(
+        startTime: String,
+        endTime: String,
+        buildingId: Long? = null,
+        roomTypeId: Long? = null,
+        minCapacity: Int? = null,
+        amenities: List<String> = emptyList()
+    ): NetworkResult<List<Room>>
+
     suspend fun toggleFavorite(roomId: Long): NetworkResult<Boolean>
 
     suspend fun getRoomSchedule(roomId: Long, date: String): NetworkResult<List<RoomScheduleItem>>
